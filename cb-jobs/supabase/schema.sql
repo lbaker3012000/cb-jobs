@@ -422,3 +422,4 @@ create policy "members only" on public.mileage for all to authenticated using (p
 -- Invoice sent tracking (Nov 2026)
 alter table public.jobs add column if not exists invoice_sent_at date;
 alter table public.docs add column if not exists sent_at timestamptz;
+alter table public.docs add column if not exists breakdown jsonb;  -- {labour, materials} shown separately on the paper

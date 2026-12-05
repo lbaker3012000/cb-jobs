@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261127a';
-const VERSION_TAG = '20261127a';
+import { db, DEMO } from './db.js?v=20261205a';
+const VERSION_TAG = '20261205a';
 
-const APP_VERSION = '27 Nov 2026';
+const APP_VERSION = '5 Dec 2026';
 
 // ======================================================================
 // State & helpers
@@ -971,6 +971,7 @@ function qBlank(profile = localStorage.getItem('cb-quote-profile') || 'cb', type
     doc_date: today(),
     categories: [{ heading: '', lines: [] }],
     total: '', pay_to: 'primary', paid_to_date: 0, paid_note: '', materials_included: true, paid_in_full: false,
+    split: false, labour: '', materials: '',
   };
 }
 function qDraft() {
@@ -1056,6 +1057,8 @@ function qPaperHtml(rec) {
         ${b.accountNumber ? `<div><span class="bk">Account number:</span> ${esc(b.accountNumber)}</div>` : ''}
         <div><span class="bk">Reference:</span> ${esc(rec.number ?? '')}</div></div>` : ''}
       <hr class="inv-rule">
+      ${rec.breakdown && (num(rec.breakdown.labour) || num(rec.breakdown.materials)) ? `<div class="inv-sub-row"><span>Labour:</span><span class="num">${qMoney(rec.breakdown.labour)}</span></div>
+        <div class="inv-sub-row"><span>Materials:</span><span class="num">${qMoney(rec.breakdown.materials)}</span></div>` : ''}
       ${pif
         ? `<div class="inv-sub-row"><span>Total for all materials and labour:</span><span class="num">${qMoney(rec.total)}</span></div>
            <div class="inv-sub-row paid-row"><span>Paid in full${rec.paid_note ? ` (${esc(rec.paid_note)})` : ''} — thank you</span><span class="num">✓</span></div>
@@ -1176,7 +1179,10 @@ function qEditView() {
 
   <section class="card q-form">
     <h3>Total</h3>
-    <label>${isQuote ? 'Estimated total cost (£)' : 'Final total for all materials and labour (£)'}<input type="number" inputmode="decimal" step="0.01" data-qf="total" value="${esc(d.total)}"></label>
+    <label class="q-mat"><input type="checkbox" data-qf="split" ${d.split ? 'checked' : ''}> <span><b>Show labour and materials separately</b><span class="muted small">Prints a labour line and a materials line above the total</span></span></label>
+    ${d.split ? `<div class="two"><label>Labour (£)<input type="number" inputmode="decimal" step="0.01" data-qf="labour" value="${esc(d.labour)}"></label>
+      <label>Materials (£)<input type="number" inputmode="decimal" step="0.01" data-qf="materials" value="${esc(d.materials)}"></label></div>` : ''}
+    <label>${isQuote ? 'Estimated total cost (£)' : 'Final total for all materials and labour (£)'}${d.split ? ' <span class="muted small">— adds up for you</span>' : ''}<input type="number" inputmode="decimal" step="0.01" data-qf="total" value="${esc(d.total)}" ${d.split ? 'readonly' : ''}></label>
     ${!isQuote ? `<label class="q-mat"><input type="checkbox" data-qf="paid_in_full" ${d.paid_in_full ? 'checked' : ''}> <span><b>Paid in full</b><span class="muted small">They've already paid — shows "Paid", balance £0, no bank details</span></span></label>
       <div class="two q-paid">${d.paid_in_full ? '' : `<label>Already paid (£)<input type="number" inputmode="decimal" step="0.01" data-qf="paid_to_date" value="${num(d.paid_to_date) || ''}" placeholder="0"></label>`}
       <label>Paid when <span class="muted small">(optional)</span><input data-qf="paid_note" value="${esc(d.paid_note || '')}" placeholder="e.g. 2 November, by bank"></label></div>` : ''}
@@ -4199,9 +4205,10 @@ const ACT = {
         customer: q.customer, doc_date: q.doc_date || today(),
         categories: q.categories.map(c => ({ heading: String(c.heading || '').trim(), lines: c.lines.map(l => String(l).trim()).filter(Boolean) })).filter(c => c.heading || c.lines.length) // empty boxes aren't printed
           .filter(c => c.lines.length || !/^all materials included\.?$/i.test(c.heading)), // that line is its own tick box now
-        total: r2(num(q.total)), pay_to: q.pay_to || 'primary', materials_included: !!q.materials_included,
+        total: r2(q.split ? num(q.labour) + num(q.materials) : num(q.total)), pay_to: q.pay_to || 'primary', materials_included: !!q.materials_included,
+        breakdown: q.split ? { labour: r2(num(q.labour)), materials: r2(num(q.materials)) } : null,
         paid_in_full: q.doc_type === 'invoice' && !!q.paid_in_full,
-        paid_to_date: q.doc_type === 'invoice' ? (q.paid_in_full ? r2(num(q.total)) : r2(num(q.paid_to_date))) : 0, paid_note: q.doc_type === 'invoice' ? (q.paid_note || null) : null,
+        paid_to_date: q.doc_type === 'invoice' ? (q.paid_in_full ? r2(q.split ? num(q.labour) + num(q.materials) : num(q.total)) : r2(num(q.paid_to_date))) : 0, paid_note: q.doc_type === 'invoice' ? (q.paid_note || null) : null,
         business: qBusiness(q.profile, q.pay_to), updated_at: new Date().toISOString(),
       };
       let saved;
@@ -4228,6 +4235,7 @@ const ACT = {
       categories: (rec.categories || []).map(c => ({ heading: c.heading || '', lines: [...(c.lines || [])] })),
       total: String(rec.total ?? ''), pay_to: rec.pay_to, paid_to_date: num(rec.paid_to_date), paid_note: rec.paid_note || '',
       materials_included: !!rec.materials_included, paid_in_full: !!rec.paid_in_full,
+      split: !!rec.breakdown, labour: rec.breakdown ? String(rec.breakdown.labour ?? '') : '', materials: rec.breakdown ? String(rec.breakdown.materials ?? '') : '',
     };
     const old = S.qd.categories.findIndex(c => !c.lines.length && /^all materials included\.?$/i.test(c.heading.trim()));
     if (old >= 0) { S.qd.categories.splice(old, 1); S.qd.materials_included = true; }
@@ -4824,7 +4832,15 @@ function qSetField(el) {
     if (path === 'number') v = parseInt(v, 10) > 0 ? parseInt(v, 10) : null;
     if (path === 'paid_to_date') v = num(v);
     if (path.startsWith('customer.')) d.customer[path.slice(9)] = v; else d[path] = v;
-    if (path === 'paid_in_full') { qKeep(); render(); return; }
+    if (path === 'paid_in_full' || path === 'split') {
+      if (path === 'split' && v && !num(d.labour) && !num(d.materials) && num(d.total)) d.labour = String(d.total);
+      if (d.split) d.total = String(r2(num(d.labour) + num(d.materials)));
+      qKeep(); render(); return;
+    }
+    if (d.split && (path === 'labour' || path === 'materials')) {
+      d.total = String(r2(num(d.labour) + num(d.materials)));
+      const t = document.querySelector('[data-qf=total]'); if (t) t.value = d.total;
+    }
     if (path === 'pay_to') el.closest('.seg3')?.querySelectorAll('label').forEach(l => l.classList.toggle('on', l.contains(el)));
   } else if (el.dataset.qcat != null) {
     d.categories[+el.dataset.qcat].heading = el.value;
