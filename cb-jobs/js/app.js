@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261206a';
-const VERSION_TAG = '20261206a';
+import { db, DEMO } from './db.js?v=20261206b';
+const VERSION_TAG = '20261206b';
 
-const APP_VERSION = '6 Dec 2026';
+const APP_VERSION = '6 Dec 2026 (2)';
 
 // ======================================================================
 // State & helpers
@@ -3427,7 +3427,16 @@ function invFit(el, pageH, offset = 0) {
   if (el.offsetHeight > room) { el.classList.remove('fit3'); el.classList.add('fit1', 'multi'); invPaginate(el, pageH, offset); }
 }
 // Print a quote/invoice the same way as the PDF (one page where possible, no browser clutter)
+// "1097 Robert Dunton" for invoices, "Quote 1047 Robert Dunton" for quotes: ready to attach, no renaming
+function docFileName(rec) {
+  const who = String(rec.customer?.name || '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
+  return `${rec.doc_type === 'quote' ? 'Quote ' : ''}${rec.number}${who ? ` ${who}` : ''}`;
+}
 async function printPaper() {
+  const r = route();
+  const rec = r.view === 'quotes' && r.id === 'view' ? qDocs().find(x => x.id === r.extra) : null;
+  const oldTitle = document.title;
+  if (rec) document.title = docFileName(rec); // browsers use the page title as the PDF file name
   const src = document.querySelector('.inv-paper');
   if (!src) { window.print(); return; }
   await document.fonts?.ready;
@@ -3442,7 +3451,7 @@ async function printPaper() {
   const mm = 96 / 25.4;
   invFit(clone, 297 * mm, 8 * mm);
   document.body.classList.add('printing-inv');
-  const done = () => { document.body.classList.remove('printing-inv'); root.remove(); window.removeEventListener('afterprint', done); };
+  const done = () => { document.body.classList.remove('printing-inv'); root.remove(); document.title = oldTitle; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   window.print();
   setTimeout(() => { if (!matchMedia('print').matches) done(); }, 60000);
@@ -4285,7 +4294,7 @@ const ACT = {
     if (!rec) return;
     const isQuote = rec.doc_type === 'quote';
     const biz = rec.business?.businessName || Q_PROFILES[rec.profile].label;
-    const name = `${biz.replace(/[^\w]+/g, '')} ${isQuote ? 'Quote' : 'Invoice'} ${rec.number}${rec.customer?.name ? ` ${rec.customer.name.replace(/[^\w ]+/g, '')}` : ''}.pdf`;
+    const name = `${docFileName(rec)}.pdf`;
     const text = `${biz} ${isQuote ? 'quote' : 'invoice'} ${rec.number}`;
     const j = rec.job_id ? jobById(rec.job_id) : null;
     const mark = async () => {
