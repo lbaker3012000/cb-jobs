@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261206d';
-const VERSION_TAG = '20261206d';
+import { db, DEMO } from './db.js?v=20261206e';
+const VERSION_TAG = '20261206e';
 
-const APP_VERSION = '6 Dec 2026 (4)';
+const APP_VERSION = '6 Dec 2026 (5)';
 
 // ======================================================================
 // State & helpers
@@ -3564,7 +3564,7 @@ function paySheet(jobId, id) {
       <label>Type<select name="kind">${opts(PAY_KINDS, x.kind)}</select></label>
       <label>Method<select name="method" data-input="payMethod">${opts(PAY_METHODS, x.method)}</select></label>
     </div>
-    <p class="muted small pay-fee-hint" ${x.method === 'card' ? '' : 'hidden'}>Card machine: ${r2(cardFeeRate() * 100)}% is taken off as a cost on the job.</p>
+    <p class="muted small pay-fee-hint" ${x.method === 'card' ? '' : 'hidden'}>Card machine: paid to ${esc(nameOf('a'))}, and ${r2(cardFeeRate() * 100)}% is taken off as a cost on the job.</p>
     <label>Received by<select name="received_by">${whoOpts(x.received_by)}</select></label>
     <label>Note<input name="note" value="${v('note')}" placeholder="optional"></label>
     <button class="btn primary wide big">Save</button>
@@ -4888,7 +4888,13 @@ function qSetField(el) {
 }
 document.addEventListener('input', e => { if (e.target.closest?.('.q-form')) qSetField(e.target); if (e.target.classList?.contains('ph-in')) phCalc(); });
 document.addEventListener('change', e => { if (e.target.closest?.('.q-form') && (e.target.type === 'radio' || e.target.type === 'checkbox')) qSetField(e.target); });
-document.addEventListener('change', e => { if (e.target.dataset?.input === 'payMethod') { const h = e.target.closest('form')?.querySelector('.pay-fee-hint'); if (h) h.hidden = e.target.value !== 'card'; } });
+document.addEventListener('change', e => {
+  if (e.target.dataset?.input !== 'payMethod') return;
+  const f = e.target.closest('form');
+  const h = f?.querySelector('.pay-fee-hint'); if (h) h.hidden = e.target.value !== 'card';
+  // the card machine is Henry's, so card payments go to him
+  const rb = f?.querySelector('select[name=received_by]'); if (rb && e.target.value === 'card') rb.value = 'a';
+});
 
 // Drag invoices onto the inbox page (computer)
 ['dragenter', 'dragover'].forEach(t => document.addEventListener(t, e => {
