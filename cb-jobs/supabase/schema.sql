@@ -432,3 +432,45 @@ alter table public.jobs add column if not exists early_start boolean not null de
 
 -- Website enquiries (Dec 2026): the public site inserts here (anon, insert-only);
 -- a trigger turns each one into an 'enquiry' job with source 'website'. See migration web_enquiries.
+
+-- ---------------------------------------------------------------------
+-- Privacy: delete enquiries that never led to work after 12 months
+-- (privacy notice promise). Runs nightly at 03:17 via the `cleanup` edge function,
+-- which removes photo files from storage first, then calls this with dry = false.
+-- Keeps anything with a payment or an invoice, and every active/finished job.
+-- ---------------------------------------------------------------------
+create or replace function public.purge_stale_enquiries(dry boolean default true)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  cutoff timestamptz := now() - interval '12 months';
+  ids uuid[]; doc_ids uuid[]; we_ids uuid[]; paths text[];
+begin
+  select coalesce(array_agg(j.id), '{}') into ids from jobs j
+   where j.status in ('enquiry', 'quoted', 'declined')
+     and greatest(j.created_at, coalesce(j.updated_at, j.created_at)) < cutoff
+     and not exists (select 1 from payments p where p.job_id = j.id)
+     and not exists (select 1 from docs d where d.job_id = j.id and d.doc_type = 'invoice');
+  select coalesce(array_agg(ph.path), '{}') into paths from photos ph where ph.job_id = any(ids) and ph.path is not null;
+  select coalesce(array_agg(d.id), '{}') into doc_ids from docs d
+   where d.job_id = any(ids)
+      or (d.job_id is null and d.doc_type = 'quote'
+          and greatest(d.created_at, coalesce(d.updated_at, d.created_at)) < cutoff
+          and not exists (select 1 from docs i where i.from_quote = d.id));
+  select coalesce(array_agg(w.id), '{}') into we_ids from web_enquiries w
+   where w.created_at < cutoff and (w.job_id is null or w.job_id = any(ids));
+  if not dry then
+    delete from events where job_id = any(ids);
+    delete from docs where id = any(doc_ids);
+    delete from web_enquiries where id = any(we_ids);
+    delete from jobs where id = any(ids);
+    delete from activity where job_id = any(ids) or row_id = any(ids) or row_id = any(doc_ids) or row_id = any(we_ids);
+  end if;
+  return jsonb_build_object('dry', dry, 'jobs', cardinality(ids), 'quotes', cardinality(doc_ids),
+    'web_enquiries', cardinality(we_ids), 'photo_paths', to_jsonb(paths));
+end $$;
+revoke all on function public.purge_stale_enquiries(boolean) from public, anon, authenticated;
+grant execute on function public.purge_stale_enquiries(boolean) to service_role;
+-- select cron.schedule('cb-cleanup', '17 3 * * *', $c$ select net.http_post(
+--   url := 'https://<project>.supabase.co/functions/v1/cleanup',
+--   headers := jsonb_build_object('Content-Type','application/json','x-notify-secret',(select value from public.app_secrets where key='notify_secret')),
+--   body := '{}'::jsonb, timeout_milliseconds := 30000); $c$);
