@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261205a';
-const VERSION_TAG = '20261205a';
+import { db, DEMO } from './db.js?v=20261206a';
+const VERSION_TAG = '20261206a';
 
-const APP_VERSION = '5 Dec 2026';
+const APP_VERSION = '6 Dec 2026';
 
 // ======================================================================
 // State & helpers
@@ -62,7 +62,10 @@ const COST_CATS = {
   waste: 'Skip / waste', travel: 'Fuel / travel', other: 'Other',
 };
 const PAY_KINDS = { deposit: 'Deposit', stage: 'Stage payment', final: 'Final payment', other: 'Other' };
-const PAY_METHODS = { bank: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque' };
+const PAY_METHODS = { bank: 'Bank transfer', cash: 'Cash', card: 'Card machine', cheque: 'Cheque' };
+// Card machine takes a cut of every card payment; it's counted as a cost to whoever's machine took it
+const cardFeeRate = () => num(set().card_fee_pct ?? 1.7) / 100;
+const cardFeeOf = p => (p.method === 'card' ? r2(num(p.amount) * cardFeeRate()) : 0);
 const PHOTO_KINDS = { before: 'Before', during: 'During', after: 'After', receipt: 'Receipt', other: 'Other' };
 const OH_FREQ = { weekly: ['Weekly', 52], monthly: ['Monthly', 12], quarterly: ['Quarterly', 4], yearly: ['Yearly', 1], oneoff: ['One-off', 0] };
 const OH_CATS = {
@@ -81,6 +84,7 @@ const OH_PRESETS = [
 ];
 
 const DEFAULTS = {
+  card_fee_pct: 1.7,
   business_name: 'C&B',
   tagline: 'Air conditioning • Bathrooms • Plumbing',
   phone: '07534 632490',
@@ -278,8 +282,12 @@ function todos() {
 function calc(job) {
   const costs = costsOf(job.id);
   const pays = paysOf(job.id);
-  const costA = sum(costs.filter(c => c.paid_by !== 'b').map(lineTotal));
-  const costB = sum(costs.filter(c => c.paid_by === 'b').map(lineTotal));
+  const pays0 = paysOf(job.id);
+  const feeA = sum(pays0.filter(p => p.received_by !== 'b').map(cardFeeOf));
+  const feeB = sum(pays0.filter(p => p.received_by === 'b').map(cardFeeOf));
+  const cardFee = feeA + feeB;
+  const costA = sum(costs.filter(c => c.paid_by !== 'b').map(lineTotal)) + feeA;
+  const costB = sum(costs.filter(c => c.paid_by === 'b').map(lineTotal)) + feeB;
   const totalCost = costA + costB;
   const price = num(job.price);
   const vat = job.vat_applies ? r2(price * num(job.vat_rate) / 100) : 0;
@@ -308,7 +316,7 @@ function calc(job) {
   const ohpd = ohSummary().perDay;
   const overheadAlloc = jobDays * ohpd;
   return {
-    costs, pays, costA, costB, totalCost, price, vat, gross, paidA, paidB, paid, balance,
+    costs, pays, costA, costB, totalCost, cardFee, price, vat, gross, paidA, paidB, paid, balance,
     profit, margin, sa, shareA, shareB, owedToA, fullyPaid: gross > 0 && balance <= 0.004,
     jobDays, ohpd, overheadAlloc, netProfit: profit - overheadAlloc,
   };
@@ -2119,9 +2127,11 @@ function costsTab(j, c) {
           <div class="row"><strong>${esc(x.description)}</strong><b>${money(lineTotal(x))}</b></div>
           <div class="row small muted"><span>${num(x.qty) !== 1 ? `${r2(num(x.qty))} × ${money(x.unit_cost)} · ` : ''}${esc(COST_CATS[x.category] || x.category)}${x.supplier ? ` · ${esc(x.supplier)}` : ''}</span>
           <span><span class="who ${x.paid_by}">${esc(nameOf(x.paid_by))}</span>${x.cost_date ? ` ${fmtShort(x.cost_date)}` : ''}</span></div>
-        </button>`).join('') : '<p class="muted small sec-empty">No costs yet. Add materials as you buy them, or before quoting to work out the price.</p>'}
+        </button>`).join('') : (c.cardFee ? '' : '<p class="muted small sec-empty">No costs yet. Add materials as you buy them, or before quoting to work out the price.</p>')}
+      ${c.cardFee ? `<div class="item fee-line"><div class="row"><strong>Card machine fee (${r2(cardFeeRate() * 100)}%)</strong><b>${money(c.cardFee)}</b></div>
+        <div class="row small muted"><span>Worked out from the card payments</span></div></div>` : ''}
     </div>
-    ${rows.length ? `<div class="sec-foot small">
+    ${rows.length || c.cardFee ? `<div class="sec-foot small">
       <div class="kv"><span>Paid by ${esc(nameOf('a'))}</span><b>${money(c.costA)}</b></div>
       <div class="kv"><span>Paid by ${esc(nameOf('b'))}</span><b>${money(c.costB)}</b></div>
       ${Object.keys(byCat).length > 1 ? `<div class="cat-bars">${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
@@ -2142,7 +2152,7 @@ function payTab(j, c) {
       ${rows.length ? rows.map(x => `
         <button class="item" data-act="paySheet" data-job="${j.id}" data-id="${x.id}">
           <div class="row"><strong>${esc(PAY_KINDS[x.kind] || x.kind)}</strong><b>${money(x.amount)}</b></div>
-          <div class="row small muted"><span>${fmtDate(x.pay_date)} · ${esc(PAY_METHODS[x.method] || x.method || '')}${x.note ? ` · ${esc(x.note)}` : ''}</span><span class="who ${x.received_by}">${esc(nameOf(x.received_by))}</span></div>
+          <div class="row small muted"><span>${fmtDate(x.pay_date)} · ${esc(PAY_METHODS[x.method] || x.method || '')}${x.method === 'card' ? ` (${money(cardFeeOf(x))} fee)` : ''}${x.note ? ` · ${esc(x.note)}` : ''}</span><span class="who ${x.received_by}">${esc(nameOf(x.received_by))}</span></div>
         </button>`).join('') : '<p class="muted small sec-empty">No payments yet.</p>'}
     </div>
     <div class="sec-foot">
@@ -3536,8 +3546,9 @@ function paySheet(jobId, id) {
       <label>Amount £<input name="amount" type="number" inputmode="decimal" step="0.01" required value="${v('amount')}"></label>
       <label>Date<input name="pay_date" type="date" value="${v('pay_date')}"></label>
       <label>Type<select name="kind">${opts(PAY_KINDS, x.kind)}</select></label>
-      <label>Method<select name="method">${opts(PAY_METHODS, x.method)}</select></label>
+      <label>Method<select name="method" data-input="payMethod">${opts(PAY_METHODS, x.method)}</select></label>
     </div>
+    <p class="muted small pay-fee-hint" ${x.method === 'card' ? '' : 'hidden'}>Card machine: ${r2(cardFeeRate() * 100)}% is taken off as a cost on the job.</p>
     <label>Received by<select name="received_by">${whoOpts(x.received_by)}</select></label>
     <label>Note<input name="note" value="${v('note')}" placeholder="optional"></label>
     <button class="btn primary wide big">Save</button>
@@ -4854,6 +4865,7 @@ function qSetField(el) {
 }
 document.addEventListener('input', e => { if (e.target.closest?.('.q-form')) qSetField(e.target); if (e.target.classList?.contains('ph-in')) phCalc(); });
 document.addEventListener('change', e => { if (e.target.closest?.('.q-form') && (e.target.type === 'radio' || e.target.type === 'checkbox')) qSetField(e.target); });
+document.addEventListener('change', e => { if (e.target.dataset?.input === 'payMethod') { const h = e.target.closest('form')?.querySelector('.pay-fee-hint'); if (h) h.hidden = e.target.value !== 'card'; } });
 
 // Drag invoices onto the inbox page (computer)
 ['dragenter', 'dragover'].forEach(t => document.addEventListener(t, e => {
