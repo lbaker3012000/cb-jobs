@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261206b';
-const VERSION_TAG = '20261206b';
+import { db, DEMO } from './db.js?v=20261206c';
+const VERSION_TAG = '20261206c';
 
-const APP_VERSION = '6 Dec 2026 (2)';
+const APP_VERSION = '6 Dec 2026 (3)';
 
 // ======================================================================
 // State & helpers
@@ -950,14 +950,17 @@ const qSettings = () => {
   };
 };
 const qDocs = () => S.data?.docs || [];
-function qNextNumber(type, profile) {
-  const st = qSettings();
-  if (type === 'invoice') {
-    const max = Math.max(0, ...qDocs().filter(d => d.doc_type === 'invoice').map(d => d.number));
-    return Math.max(st.invoiceStart, max + 1);
+// One number per job: its quote and its invoice both use the job's number (#ref).
+// A quote/invoice not linked to a job takes the next free number after every job and document.
+function qNextNumber(type, profile, jobId) {
+  const j = jobId ? jobById(jobId) : null;
+  const ref = num(j?.ref);
+  if (ref > 0) {
+    const clash = qDocs().some(d => d.number === ref && d.job_id !== j.id && (type === 'invoice' ? d.doc_type === 'invoice' : d.doc_type === 'quote' && d.profile === profile));
+    if (!clash) return ref;
   }
-  const max = Math.max(0, ...qDocs().filter(d => d.doc_type === 'quote' && d.profile === profile).map(d => d.number));
-  return Math.max(num(st[profile].quoteStart) || 1, max + 1);
+  const max = Math.max(0, ...qDocs().map(d => num(d.number)), ...S.data.jobs.map(x => num(x.ref)));
+  return Math.max(qSettings().invoiceStart, max + 1);
 }
 const qMoney = n => {
   n = Math.round((num(n) + Number.EPSILON) * 100) / 100;
@@ -1143,7 +1146,7 @@ function qEditView() {
   const isQuote = d.doc_type === 'quote';
   const j = d.job_id ? jobById(d.job_id) : null;
   const editing = d.id ? qDocs().find(x => x.id === d.id) : null;
-  const nextNo = editing ? editing.number : qNextNumber(d.doc_type, d.profile);
+  const nextNo = editing ? editing.number : (d.number || qNextNumber(d.doc_type, d.profile, d.job_id));
   const p = st[d.profile];
   const showPay = d.profile === 'cb' && !isQuote && (p.altSortCode || p.altAccountNumber);
   const body = `
@@ -1306,9 +1309,8 @@ function qSettingsView() {
       ${f('altAccountName', 'Account name')}${f('altSortCode', 'Sort code', '00-00-00')}${f('altAccountNumber', 'Account number')}</section>` : ''}
     <section class="card">
       <h3>Numbering</h3>
-      <label>Next ${esc(Q_PROFILES[pk].label)} quote number<input type="number" name="quoteStart" value="${qNextNumber('quote', pk)}"></label>
-      <label>Next invoice number <span class="muted small">(one running number for both businesses)</span><input type="number" name="_invoiceStart" value="${qNextNumber('invoice', pk)}"></label>
-      <p class="muted small">Numbers carry on from the highest one saved; set them higher here to jump ahead.</p>
+      <p>Every job has one number, and its quote and invoice use the same one: job <b>#1097</b> gets quote 1097 and invoice 1097.</p>
+      <p class="muted small">New jobs carry on from the highest number. A quote or invoice that isn't linked to a job takes the next free number.</p>
     </section>
     <button class="btn primary wide big">Save details</button>
   </form>`;
@@ -4217,7 +4219,7 @@ const ACT = {
     if (!q.categories.some(c => String(c.heading).trim() || c.lines.some(l => String(l).trim()))) { toast('Add at least one item of work', true); document.querySelector('[data-qcat="0"]')?.focus(); return; }
     await busy(el, async () => {
       const existing = q.id ? qDocs().find(x => x.id === q.id) : null;
-      const number = q.number || (existing ? existing.number : qNextNumber(q.doc_type, q.profile));
+      const number = q.number || (existing ? existing.number : qNextNumber(q.doc_type, q.profile, q.job_id));
       const clash = qDocs().find(x => x.id !== q.id && x.doc_type === q.doc_type && x.number === number && (q.doc_type === 'invoice' || x.profile === q.profile));
       if (clash) throw new Error(`${q.doc_type === 'quote' ? 'Quote' : 'Invoice'} *${number} is already used (${clash.customer?.name || 'another one'}) — pick another number`);
       const row = {
@@ -4271,7 +4273,8 @@ const ACT = {
     const rec = qDocs().find(x => x.id === d.id);
     if (!rec) return;
     ACT.qEdit(d);
-    Object.assign(S.qd, { id: null, number: null, doc_type: 'invoice', from_quote: rec.id, doc_date: today(), pay_to: 'primary' });
+    const taken = qDocs().some(x => x.doc_type === 'invoice' && x.number === rec.number);
+    Object.assign(S.qd, { id: null, number: taken ? null : rec.number, doc_type: 'invoice', from_quote: rec.id, doc_date: today(), pay_to: 'primary' });
     const j = rec.job_id ? jobById(rec.job_id) : null;
     if (j) { const f = qFromJob(j, 'invoice'); S.qd.paid_to_date = f.paid_to_date; S.qd.paid_note = f.paid_note; S.qd.paid_in_full = f.paid_in_full; }
     qKeep(); render(); toast('Turned into an invoice — check it, then save');
