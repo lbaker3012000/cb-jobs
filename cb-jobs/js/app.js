@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261206f';
-const VERSION_TAG = '20261206f';
+import { db, DEMO } from './db.js?v=20261206g';
+const VERSION_TAG = '20261206g';
 
-const APP_VERSION = '6 Dec 2026 (6)';
+const APP_VERSION = '6 Dec 2026 (7)';
 
 // ======================================================================
 // State & helpers
@@ -983,7 +983,7 @@ function qBlank(profile = localStorage.getItem('cb-quote-profile') || 'cb', type
     doc_date: today(),
     categories: [{ heading: '', lines: [] }],
     total: '', pay_to: 'primary', paid_to_date: 0, paid_note: '', materials_included: true, paid_in_full: false,
-    split: false, labour: '', materials: '',
+    split: false, labour: '', materials: '', cancel_notice: true,
   };
 }
 function qDraft() {
@@ -1090,6 +1090,33 @@ function qPaperHtml(rec) {
     </div>
     ${cb ? '<div class="inv-band cf-tagline">Air Conditioning<i>&bull;</i>Bathrooms<i>&bull;</i>Plumbing &amp; Heating</div>' : '<div class="inv-band"></div>'}
     <div class="inv-trim"></div>
+    ${isQuote && rec.cancel_notice !== false ? qCancelHtml(rec, b) : ''}
+  </div>`;
+}
+// Consumer Contracts Regulations 2013: notice of the 14-day right to cancel + model cancellation form.
+// Needed whenever a job is agreed at the customer's home (off-premises) — printed on every quote unless switched off.
+function qCancelHtml(rec, b) {
+  const who = esc(b.businessName || '');
+  const addr = String(b.address || '').split('\n').map(l => l.trim()).filter(Boolean).map(esc).join(', ');
+  const contact = [addr, b.email ? esc(b.email) : '', b.phone ? esc(b.phone) : ''].filter(Boolean).join(' · ');
+  return `<div class="inv-cancel">
+    <h4>Your right to cancel</h4>
+    <p>If you agree to this work while we are at your home, or straight after we've met you there, you have the right to cancel within 14 days without giving any reason. The 14 days start from the day you agree to go ahead.</p>
+    <p>To cancel, just tell us clearly before the 14 days are up: by email, letter or phone, or by filling in the form below. You don't have to use the form. If you cancel, we'll refund anything you've paid within 14 days, using the same payment method.</p>
+    <p><b>Starting sooner.</b> If you'd like us to start within the 14 days, please ask us in writing (a text or email is fine). You can still cancel, but you'll pay for the work done up to the point you tell us. Once the work is finished you can no longer cancel. Urgent repairs you've asked us to carry out straight away are not covered by this right.</p>
+    <p class="inv-cancel-who"><b>${who}</b>${contact ? ` · ${contact}` : ''}</p>
+    <div class="inv-cancel-form">
+      <h5>Cancellation form <span>(only fill in and return this if you want to cancel)</span></h5>
+      <p>To: ${who}${addr ? `, ${addr}` : ''}${b.email ? `, ${esc(b.email)}` : ''}</p>
+      <p>I hereby give notice that I cancel my contract for the work in quote *${esc(rec.number ?? '')}.</p>
+      <div class="inv-cancel-lines">
+        <span>Agreed on:</span><span></span>
+        <span>Your name:</span><span></span>
+        <span>Your address:</span><span></span>
+        <span>Signature (if on paper):</span><span></span>
+        <span>Date:</span><span></span>
+      </div>
+    </div>
   </div>`;
 }
 // Business & bank details printed on a document
@@ -1187,6 +1214,7 @@ function qEditView() {
     <div id="q-cats">${qCatsHtml(d)}</div>
     <button type="button" class="btn small" data-act="qAddCat">${ICON.plus} Add item</button>
     <label class="q-mat"><input type="checkbox" data-qf="materials_included" ${d.materials_included ? 'checked' : ''}> <span><b>All materials included</b><span class="muted small">Printed on its own after the list</span></span></label>
+    ${isQuote ? `<label class="q-mat"><input type="checkbox" data-qf="cancel_notice" ${d.cancel_notice !== false ? 'checked' : ''}> <span><b>Add 14-day cancellation notice and form</b><span class="muted small">The law needs this when a job is agreed at the customer's home. Untick only for urgent repairs.</span></span></label>` : ''}
   </section>
 
   <section class="card q-form">
@@ -2044,6 +2072,16 @@ function statusActions(j) {
   return `${j.status === 'declined' ? '<div class="note">This quote was declined. It\'s kept in the Archive.</div>' : stepper}<div class="btn-row">${btns}</div>`;
 }
 
+// 14-day cancellation: keep a record when the customer asks in writing for work to start early
+function earlyStartHtml(j) {
+  if (!j.early_start && !['quoted', 'active'].includes(j.status)) return '';
+  if (j.early_start) return `<section class="card inv-status is-sent"><div class="inv-row"><span class="inv-ico">✓</span>
+      <div class="ac-main"><b>Asked to start within 14 days</b><div class="muted small">Keep their text or email. If they cancel now, they pay for work done so far.</div></div>
+      <button class="btn small" data-act="earlyStart" data-id="${j.id}" data-undo="1">Undo</button></div></section>`;
+  return `<section class="card inv-status not-sent"><div class="inv-row"><span class="inv-ico">14</span>
+      <div class="ac-main"><b>Starting within 14 days of them agreeing?</b><div class="muted small">Get them to ask for it in a text or email, then tick here.</div></div>
+      <button class="btn small" data-act="earlyStart" data-id="${j.id}">They asked</button></div></section>`;
+}
 function invoiceCardHtml(j, c) {
   if (j.status !== 'finished' && j.status !== 'active') return '';
   const docs = qDocs().filter(d => d.job_id === j.id && d.doc_type === 'invoice').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -2086,6 +2124,7 @@ function overviewTab(j, c) {
     <div class="row small paybar-label"><span>Paid ${money(c.paid)}</span><b class="${c.balance > 0.004 ? 'neg' : 'pos'}">${c.balance > 0.004 ? `${money(c.balance)} to collect` : c.balance < -0.004 ? `Overpaid ${money(-c.balance)}` : 'Paid in full'}</b></div>`}
   </section>
   ${invoiceCardHtml(j, c)}
+  ${earlyStartHtml(j)}
 
   ${photosTab(j)}
   ${costsTab(j, c)}
@@ -3429,9 +3468,20 @@ async function makePdf(filename, selector = '.doc', width = 760) {
 // Squeeze a quote/invoice onto one page in steps; past that, lay it out over several pages
 function invFit(el, pageH, offset = 0) {
   const room = pageH - offset * 2 - 6;
+  const cx = el.querySelector(':scope > .inv-cancel'); // the cancellation page is fitted on its own
+  if (cx) cx.style.display = 'none';
   let fit = 0;
   while (fit < 3 && el.offsetHeight > room) { fit++; el.classList.remove(`fit${fit - 1}`); el.classList.add(`fit${fit}`); }
   if (el.offsetHeight > room) { el.classList.remove('fit3'); el.classList.add('fit1', 'multi'); invPaginate(el, pageH, offset); }
+  if (cx) {
+    cx.style.display = '';
+    const top0 = el.getBoundingClientRect().top - offset;
+    const t = cx.getBoundingClientRect().top - top0;
+    const gap = document.createElement('div');
+    gap.className = 'inv-gap';
+    gap.style.height = `${Math.max(0, Math.ceil((Math.floor(t / pageH) + 1) * pageH - t + 18))}px`;
+    cx.before(gap);
+  }
 }
 // Print a quote/invoice the same way as the PDF (one page where possible, no browser clutter)
 // "Invoice 1097 Robert Dunton" / "Quote 1097 Robert Dunton": ready to attach, no renaming
@@ -3475,7 +3525,7 @@ function invPaginate(el, pageH, offset = 0) {
   });
   // keep the footer with the bottom band and trim
   const foot = blocks.find(b => b[0].classList.contains('inv-footer'));
-  if (foot) foot[1] = el.lastElementChild;
+  if (foot) foot[1] = [...el.children].filter(n => n.classList.contains('inv-trim')).pop() || el.lastElementChild;
   for (const [first, last] of blocks) {
     const t = first.getBoundingClientRect().top - top0();
     const bottom = last.getBoundingClientRect().bottom - top0();
@@ -4235,6 +4285,7 @@ const ACT = {
         total: r2(q.split ? num(q.labour) + num(q.materials) : num(q.total)), pay_to: q.pay_to || 'primary', materials_included: !!q.materials_included,
         breakdown: q.split ? { labour: r2(num(q.labour)), materials: r2(num(q.materials)) } : null,
         paid_in_full: q.doc_type === 'invoice' && !!q.paid_in_full,
+        cancel_notice: q.doc_type === 'quote' && q.cancel_notice !== false,
         paid_to_date: q.doc_type === 'invoice' ? (q.paid_in_full ? r2(q.split ? num(q.labour) + num(q.materials) : num(q.total)) : r2(num(q.paid_to_date))) : 0, paid_note: q.doc_type === 'invoice' ? (q.paid_note || null) : null,
         business: qBusiness(q.profile, q.pay_to), updated_at: new Date().toISOString(),
       };
@@ -4263,6 +4314,7 @@ const ACT = {
       total: String(rec.total ?? ''), pay_to: rec.pay_to, paid_to_date: num(rec.paid_to_date), paid_note: rec.paid_note || '',
       materials_included: !!rec.materials_included, paid_in_full: !!rec.paid_in_full,
       split: !!rec.breakdown, labour: rec.breakdown ? String(rec.breakdown.labour ?? '') : '', materials: rec.breakdown ? String(rec.breakdown.materials ?? '') : '',
+      cancel_notice: rec.cancel_notice !== false,
     };
     const old = S.qd.categories.findIndex(c => !c.lines.length && /^all materials included\.?$/i.test(c.heading.trim()));
     if (old >= 0) { S.qd.categories.splice(old, 1); S.qd.materials_included = true; }
@@ -4499,6 +4551,12 @@ const ACT = {
     }
     if (c) go(`#/contacts/${encodeURIComponent(c.key)}`);
     else toast('No profile for this name yet');
+  },
+  async earlyStart(d) {
+    const j = jobById(d.id); if (!j) return;
+    await saveRow('jobs', j.id, { early_start: !d.undo });
+    toast(d.undo ? 'Early start removed' : 'Noted: they asked to start early');
+    render();
   },
   async noInvoice(d) {
     const j = jobById(d.id); if (!j) return;

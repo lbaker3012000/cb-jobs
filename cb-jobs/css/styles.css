@@ -1364,3 +1364,16 @@ main .ti-main a, html[data-theme="dark"] main .ti-main a { color: inherit; }
 main .q-subnav a:not(.on), html[data-theme="dark"] main .q-subnav a:not(.on) { color: var(--muted); font-weight: 600; }
 .inv-status .inv-skip { margin-top: 8px; padding: 0; background: none; border: 0; }
 .inv-status.is-skip .inv-ico { background: var(--soft); color: var(--muted); }
+
+/* Quotes: 14-day cancellation notice + model form (Consumer Contracts Regs 2013) */
+.inv-paper .inv-cancel { padding: 26px 30px 30px; border-top: 1px dashed #ddd7c4; font-size: 12.5px; color: #46506e; line-height: 1.55; }
+.inv-paper .inv-cancel h4 { margin: 0 0 8px; font-family: 'DM Serif Display', Georgia, serif; font-weight: 400; font-size: 20px; color: #16213d; }
+.inv-paper .inv-cancel p { margin: 0 0 8px; }
+.inv-paper .inv-cancel b { color: #16213d; }
+.inv-paper .inv-cancel-who { margin-top: 10px !important; }
+.inv-paper .inv-cancel-form { margin-top: 18px; border: 1px solid #c9c1a4; border-radius: 4px; padding: 14px 16px 16px; }
+.inv-paper .inv-cancel-form h5 { margin: 0 0 8px; font-size: 14px; color: #16213d; }
+.inv-paper .inv-cancel-form h5 span { font-weight: 400; color: #838ca8; font-size: 12px; }
+.inv-paper .inv-cancel-lines { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 14px; margin-top: 12px; align-items: end; }
+.inv-paper .inv-cancel-lines span:nth-child(even) { border-bottom: 1px solid #9aa3bd; height: 18px; }
+.inv-paper .inv-gap + .inv-cancel { border-top: 0; }
