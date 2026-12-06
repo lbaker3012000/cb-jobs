@@ -151,13 +151,22 @@ export function dueNotifications(data, now, since) {
       }
     }
 
+    // 5b. New enquiry from the website (on unless job pop-ups are turned off)
+    if (prefs.jobs !== false && since) {
+      for (const j of jobs) {
+        if (j.source !== 'website' || j.status !== 'enquiry' || !j.created_at || Date.parse(j.created_at) < Date.parse(since)) continue;
+        push('jobs', `webenq:${j.id}`, `New website enquiry: ${j.customer_name || 'someone'}`,
+          `${j.title || 'Enquiry'}${j.postcode ? ` · ${j.postcode}` : ''}${j.customer_phone ? ` · ${j.customer_phone}` : ''}`, `#/job/${j.id}`);
+      }
+    }
+
     // 6. Changes made by the other person (off unless turned on)
     if (prefs.changes && since) {
       const mine = String(sub.email || '').toLowerCase();
       const fresh = (rows, kind, text, url) => {
         for (const r of rows || []) {
           const by = String(r.created_by || '').toLowerCase();
-          if (!by || by === mine || !r.created_at || Date.parse(r.created_at) < Date.parse(since)) continue;
+          if (!by || by === mine || by === 'website' || !r.created_at || Date.parse(r.created_at) < Date.parse(since)) continue;
           push('changes', `chg:${kind}:${r.id}`, `${nameOf(by)} ${text(r)}`, '', url(r));
         }
       };
