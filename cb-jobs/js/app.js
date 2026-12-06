@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261206c';
-const VERSION_TAG = '20261206c';
+import { db, DEMO } from './db.js?v=20261206d';
+const VERSION_TAG = '20261206d';
 
-const APP_VERSION = '6 Dec 2026 (3)';
+const APP_VERSION = '6 Dec 2026 (4)';
 
 // ======================================================================
 // State & helpers
@@ -219,6 +219,7 @@ const jobNameLink = j => nameLink(j.customer_name, `data-id="${j.id}"`);
 const jobSubHtml = j => [jobNameLink(j), jobAddr(j) && j.title ? esc(j.title) : ''].filter(Boolean).join(' · ');
 // Has the invoice gone out? (marked by hand, or when the PDF was shared from Quotes)
 const invSent = j => j.invoice_sent_at || null;
+const invNote = j => (j.no_invoice ? 'no invoice needed' : invSent(j) ? `invoice sent ${fmtShort(invSent(j))}` : 'invoice not sent');
 const JOB_TYPES = ['Bathroom install', 'Boiler swap', 'Boiler service', 'AC install', 'AC service', 'Leak repair', 'Dishwasher waste', 'Radiator swap', 'Tap / toilet repair', 'General building'];
 const daysSince = iso => (iso ? Math.round((parseISO(today()) - parseISO(iso.slice(0, 10))) / 86400000) : null);
 // When a quote/invoice was last chased (so the To do list moves on)
@@ -262,7 +263,7 @@ function todos() {
         const chased = getMark(j, 'chased_at');
         const sentOn = invSent(j);
         const last = [sentOn, chased].filter(Boolean).sort().pop();
-        if (!sentOn) add(j, 1, '£', 'Send invoice', `${money(c.balance)} to collect`, 'invoice_send', `<a class="btn small" href="#/quotes/job-invoice/${j.id}">Invoice</a><button class="btn small" data-act="invSent" data-id="${j.id}">Sent</button>`);
+        if (!sentOn && !j.no_invoice) add(j, 1, '£', 'Send invoice', `${money(c.balance)} to collect`, 'invoice_send', `<a class="btn small" href="#/quotes/job-invoice/${j.id}">Invoice</a><button class="btn small" data-act="invSent" data-id="${j.id}">Sent</button>`);
         else if (daysSince(last) >= num(st.payment_chase_days)) add(j, 1, '£', 'Payment overdue', `${money(c.balance)} · finished ${daysSince(j.finished_date)} days ago`, 'payment', `<button class="btn small" data-act="paidFull" data-id="${j.id}">Paid</button>`);
       }
     }
@@ -1967,7 +1968,7 @@ function jobCard(j) {
       : `<b class="neg">Quote not sent yet</b>${c.gross ? ` · ${money0(c.gross)}` : ''}`;
   }
   else if (j.status === 'active') line = `${dates ? `<b>${dates}</b> · ` : '<b class="neg">No dates</b> · '}${c.balance > 0.004 ? `${money0(c.balance)} to collect` : 'paid'}`;
-  else if (j.status === 'finished') line = c.balance > 0.004 ? `<b class="neg">Owed ${money(c.balance)}</b> · ${invSent(j) ? `invoice sent ${fmtShort(invSent(j))}` : '<b class="neg">invoice not sent</b>'}` : `Paid · profit <b class="${c.profit < 0 ? 'neg' : 'pos'}">${money0(c.profit)}</b>`;
+  else if (j.status === 'finished') line = c.balance > 0.004 ? `<b class="neg">Owed ${money(c.balance)}</b> · ${invSent(j) || j.no_invoice ? invNote(j) : '<b class="neg">invoice not sent</b>'}` : `Paid · profit <b class="${c.profit < 0 ? 'neg' : 'pos'}">${money0(c.profit)}</b>`;
   else line = `Declined · ${money0(c.gross)}`;
   return `<a class="card job ${j.status}" href="#/job/${j.id}">
     <div class="row"><strong>${esc(jobName(j))}</strong>${pill(j.status)}</div>
@@ -2048,12 +2049,16 @@ function invoiceCardHtml(j, c) {
   const docs = qDocs().filter(d => d.job_id === j.id && d.doc_type === 'invoice').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const sent = invSent(j);
   if (j.status === 'active' && !sent && !docs.length) return '';
+  if (j.no_invoice && !sent) return `<section class="card inv-status is-skip"><div class="inv-row"><span class="inv-ico">–</span>
+      <div class="ac-main"><b>No invoice needed</b><div class="muted small">Small job, or done before invoices</div></div>
+      <button class="btn small" data-act="noInvoice" data-id="${j.id}" data-undo="1">Undo</button></div></section>`;
   return `<section class="card inv-status ${sent ? 'is-sent' : 'not-sent'}">
     <div class="inv-row"><span class="inv-ico">${sent ? '✓' : '✉'}</span>
       <div class="ac-main">${sent ? `<b>Invoice sent ${fmtDate(sent)}</b>` : '<b>Invoice not sent yet</b>'}
         ${docs.length ? `<div class="muted small">${docs.map(d => `<a href="#/quotes/view/${d.id}">Invoice *${d.number}</a>`).join(', ')}</div>` : `<div class="muted small">${sent ? 'Sent outside the app' : 'Make one, or tick it off if you sent it another way'}</div>`}</div>
       ${sent ? `<button class="btn small" data-act="invSent" data-id="${j.id}" data-undo="1">Undo</button>`
         : `${docs.length ? '' : `<a class="btn small" href="#/quotes/job-invoice/${j.id}">Make invoice</a>`}<button class="btn small primary" data-act="invSent" data-id="${j.id}">Mark as sent</button>`}</div>
+      ${sent ? '' : `<button class="link-btn small inv-skip" data-act="noInvoice" data-id="${j.id}">No invoice needed for this job</button>`}
   </section>`;
 }
 
@@ -2983,7 +2988,7 @@ function moneyView() {
 
   <section class="card">
     <h3>Waiting on payment</h3>
-    ${owed.length ? owed.map(j => { const c = calc(j); return `<a class="kv link" href="#/job/${j.id}"><span>${esc(jobName(j))} <em class="muted">${jobSubHtml(j)} · ${invSent(j) ? `invoice sent ${fmtShort(invSent(j))}` : 'invoice not sent'}</em></span><b class="neg">${money(c.balance)}</b></a>`; }).join('') : '<p class="muted small">Nobody owes you anything.</p>'}
+    ${owed.length ? owed.map(j => { const c = calc(j); return `<a class="kv link" href="#/job/${j.id}"><span>${esc(jobName(j))} <em class="muted">${jobSubHtml(j)} · ${invNote(j)}</em></span><b class="neg">${money(c.balance)}</b></a>`; }).join('') : '<p class="muted small">Nobody owes you anything.</p>'}
   </section>
 
   ${sourcesCardHtml(ty, cur)}
@@ -4494,6 +4499,12 @@ const ACT = {
     }
     if (c) go(`#/contacts/${encodeURIComponent(c.key)}`);
     else toast('No profile for this name yet');
+  },
+  async noInvoice(d) {
+    const j = jobById(d.id); if (!j) return;
+    await saveRow('jobs', j.id, { no_invoice: !d.undo });
+    toast(d.undo ? 'Invoice needed again' : 'Marked: no invoice needed');
+    render();
   },
   async invSent(d) {
     const j = jobById(d.id); if (!j) return;

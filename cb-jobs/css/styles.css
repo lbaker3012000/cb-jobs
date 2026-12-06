@@ -1362,3 +1362,5 @@ html[data-theme="dark"] .q-tag.unsent { background: #4a2420; color: #f3c3bb; }
 main .quick a, html[data-theme="dark"] main .quick a { color: var(--cream); }
 main .ti-main a, html[data-theme="dark"] main .ti-main a { color: inherit; }
 main .q-subnav a:not(.on), html[data-theme="dark"] main .q-subnav a:not(.on) { color: var(--muted); font-weight: 600; }
+.inv-status .inv-skip { margin-top: 8px; padding: 0; background: none; border: 0; }
+.inv-status.is-skip .inv-ico { background: var(--soft); color: var(--muted); }
