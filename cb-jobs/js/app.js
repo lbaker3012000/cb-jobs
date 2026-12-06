@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261206e';
-const VERSION_TAG = '20261206e';
+import { db, DEMO } from './db.js?v=20261206f';
+const VERSION_TAG = '20261206f';
 
-const APP_VERSION = '6 Dec 2026 (5)';
+const APP_VERSION = '6 Dec 2026 (6)';
 
 // ======================================================================
 // State & helpers
@@ -3434,10 +3434,10 @@ function invFit(el, pageH, offset = 0) {
   if (el.offsetHeight > room) { el.classList.remove('fit3'); el.classList.add('fit1', 'multi'); invPaginate(el, pageH, offset); }
 }
 // Print a quote/invoice the same way as the PDF (one page where possible, no browser clutter)
-// "1097 Robert Dunton" for invoices, "Quote 1047 Robert Dunton" for quotes: ready to attach, no renaming
+// "Invoice 1097 Robert Dunton" / "Quote 1097 Robert Dunton": ready to attach, no renaming
 function docFileName(rec) {
   const who = String(rec.customer?.name || '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
-  return `${rec.doc_type === 'quote' ? 'Quote ' : ''}${rec.number}${who ? ` ${who}` : ''}`;
+  return `${rec.doc_type === 'quote' ? 'Quote' : 'Invoice'} ${rec.number}${who ? ` ${who}` : ''}`;
 }
 async function printPaper() {
   const r = route();
