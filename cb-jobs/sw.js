@@ -3,7 +3,7 @@
 // always comes live from Supabase (the app keeps its own last-loaded copy).
 //
 // When you update the app, bump VERSION (and the ?v= numbers in index.html).
-const VERSION = '20261206g';
+const VERSION = '20261210a';
 const CACHE = `cbjobs-${VERSION}`;
 
 const SHELL = [
@@ -13,6 +13,7 @@ const SHELL = [
   `js/app.js?v=${VERSION}`,
   `js/db.js?v=${VERSION}`,
   `js/config.js?v=${VERSION}`,
+  'js/vendor/supabase-2.120.0.js',
   'manifest.webmanifest',
   'favicon.png',
   'icon-180.png',

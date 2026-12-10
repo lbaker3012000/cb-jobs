@@ -1,5 +1,5 @@
 // Data layer: Supabase when configured, otherwise a local demo store.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261206g';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210a';
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const TABLES = ['jobs', 'costs', 'payments', 'photos'];
@@ -9,7 +9,12 @@ const BUCKET = 'job-photos';
 let sb = null;
 async function client() {
   if (!sb) {
-    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    // The app carries its own copy of the database library (cached on the phone by the service worker),
+    // so signing in doesn't depend on an outside website. The CDN is only a backup.
+    let mod;
+    try { mod = await import('./vendor/supabase-2.120.0.js'); }
+    catch (e) { mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'); }
+    const { createClient } = mod;
     sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: { persistSession: true, autoRefreshToken: true },
     });

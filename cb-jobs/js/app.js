@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261206g';
-const VERSION_TAG = '20261206g';
+import { db, DEMO } from './db.js?v=20261210a';
+const VERSION_TAG = '20261210a';
 
-const APP_VERSION = '6 Dec 2026 (7)';
+const APP_VERSION = '10 Dec 2026';
 
 // ======================================================================
 // State & helpers
