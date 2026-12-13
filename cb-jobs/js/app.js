@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261210a';
-const VERSION_TAG = '20261210a';
+import { db, DEMO } from './db.js?v=20261213a';
+const VERSION_TAG = '20261213a';
 
-const APP_VERSION = '10 Dec 2026';
+const APP_VERSION = '13 Dec 2026';
 
 // ======================================================================
 // State & helpers
@@ -2155,8 +2155,8 @@ function overviewTab(j, c) {
     <button class="btn" data-act="duplicate" data-id="${j.id}">Duplicate</button>
     ${S.data.mileageMissing ? '' : `<button class="btn" data-act="tripSheet" data-job="${j.id}">${ICON.car} Log a trip</button>`}
     ${S.data.messagesMissing ? '' : `<button class="btn" data-act="msgSheet" data-job="${j.id}">${ICON.chat} Message ${esc(nameOf(otherOf(S.me)))}</button>`}
-  </div>
-  <button class="link-btn danger-link" data-act="deleteJob" data-id="${j.id}">Delete this job</button>`;
+    <button class="btn danger" data-act="deleteJob" data-id="${j.id}">🗑 Delete job</button>
+  </div>`;
 }
 
 function costsTab(j, c) {
@@ -2499,7 +2499,8 @@ function editView({ id }) {
       <label>Internal notes <span class="muted small">(only you two see these)</span><textarea name="notes" rows="3">${v('notes')}</textarea></label>
     </section>
     <button class="btn primary wide big">${isNew ? (enq ? 'Save enquiry' : quote ? 'Save quote' : 'Create job') : 'Save changes'}</button>
-  </form>`;
+  </form>
+  ${isNew ? '' : `<button class="btn danger wide" data-act="deleteJob" data-id="${j.id}" style="margin-top:14px">🗑 Delete this job</button>`}`;
   return layout({ title: isNew ? (enq ? 'New enquiry' : quote ? 'New quote' : 'New job') : 'Edit', back: true, body, nav: false });
 }
 
