@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261213a';
-const VERSION_TAG = '20261213a';
+import { db, DEMO } from './db.js?v=20261216a';
+const VERSION_TAG = '20261216a';
 
-const APP_VERSION = '13 Dec 2026';
+const APP_VERSION = '16 Dec 2026';
 
 // ======================================================================
 // State & helpers
@@ -419,7 +419,10 @@ function render() {
   const typing = r.view === 'chat' && document.activeElement?.id === 'chat-input';
   const nearBottom = r.view !== 'chat' || (window.innerHeight + window.scrollY >= document.body.scrollHeight - 160);
   const v = (views[r.view] || jobsView)(r);
+  const ga = document.activeElement?.id === 'gsearch' ? document.activeElement : null;
+  const gsel = ga ? [ga.selectionStart, ga.selectionEnd] : null;
   app.innerHTML = v;
+  if (gsel) { const g = document.getElementById('gsearch'); if (g) { g.focus(); try { g.setSelectionRange(...gsel); } catch (_) {} } }
   if (r.view === 'chat') {
     const inp = document.getElementById('chat-input');
     if (inp) { inp.value = S.chatDraft || ''; growChat(inp); if (typing) inp.focus(); }
@@ -446,11 +449,14 @@ function layout({ title, back, right = '', body, nav = true, fab = '' }) {
   const r = route().view;
   const tab = (key, label, icon) => `<a href="#/${key}" class="${r === key || (key === 'jobs' && (r === 'job' || r === 'edit')) || (key === 'money' && (r === 'overheads' || r === 'stats')) ? 'on' : ''}">${icon}<span>${label}</span></a>`;
   return `
+  <div class="top-stick">
   <header class="top">
     ${back ? `<button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button>` : '<div class="brand"><img class="brand-mark" src="img/house-gold.png" alt=""><span class="wordmark">C<i>&amp;</i>B</span></div>'}
     <h1>${esc(title)}</h1>
     <div class="top-right">${right}${inboxBtn()}${msgBtn()}${themeSwitch()}</div>
   </header>
+  ${gsearchHtml()}
+  </div>
   ${S.offlineSince ? `<div class="offline-banner"><b>No signal</b> — showing jobs as of ${new Date(S.offlineSince).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}. You can look, but changes can't be saved until you're back online.</div>` : ''}
   ${DEMO ? '<div class="demo-banner"><b>Demo</b> — sample jobs to try out. Changes stay on this phone only.</div>' : ''}
   <main>${tipHtml(r)}${body}</main>
@@ -464,6 +470,46 @@ function layout({ title, back, right = '', body, nav = true, fab = '' }) {
     ${tab('money', 'Money', ICON.money)}
     ${tab('settings', 'Settings', ICON.cog)}
   </nav>` : ''}`;
+}
+
+// ----------------------------------------------------------------------
+// Search bar at the top of every screen: finds any job (finished and declined too) and customer
+function gsearchHtml() {
+  const q = S.gq || '';
+  return `<div class="gsearch" id="gsearch-box">
+    <div class="gsearch-in">
+      <svg class="gsearch-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input type="search" id="gsearch" placeholder="Search any job, name, address or postcode" autocomplete="off" enterkeyhint="search" value="${esc(q)}" data-input="gq" aria-label="Search all jobs">
+      <button type="button" class="gsearch-x" data-act="gsClear" aria-label="Clear search"${q ? '' : ' hidden'}>×</button>
+    </div>
+    <div class="gsearch-res" id="gsearch-res"${q.trim() && S.gopen ? '' : ' hidden'}>${q.trim() ? gsResultsHtml(q) : ''}</div>
+  </div>`;
+}
+function gsResultsHtml(q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  const order = { active: 0, quoted: 1, enquiry: 2, finished: 3, declined: 4 };
+  const all = S.data.jobs.filter(j => {
+    const hay = [j.customer_name, j.address, j.postcode, j.title, j.customer_phone, String(j.customer_phone || '').replace(/\s+/g, ''), j.customer_email, j.description, j.ref != null ? `#${j.ref} ${j.ref}` : ''].join(' ').toLowerCase();
+    return words.every(w => hay.includes(w));
+  }).sort((a, b) => (order[a.status] ?? 5) - (order[b.status] ?? 5)
+    || String(b.start_date || b.created_at || '').localeCompare(String(a.start_date || a.created_at || '')));
+  const list = all.slice(0, 15);
+  const profiles = searchProfilesHtml(q);
+  if (!list.length) return `${profiles}<p class="gs-none">No jobs match “${esc(q)}”.</p>`;
+  return `${profiles}${list.map(j => `<a class="gs-item" href="#/job/${j.id}">
+      <span class="gs-main"><b>${esc(jobName(j))}</b><span class="muted small">${[j.ref != null ? `#${j.ref}` : '', j.customer_name && jobName(j) !== j.customer_name ? j.customer_name : '', j.title].filter(Boolean).map(esc).join(' · ')}</span></span>
+      <span class="gs-side">${pill(j.status)}${num(j.price) ? `<span class="small muted">${money0(j.price)}</span>` : ''}</span>
+    </a>`).join('')}${all.length > list.length ? `<p class="gs-none">${all.length - list.length} more. Type a bit more to narrow it down.</p>` : ''}`;
+}
+function gsRefresh() {
+  const res = document.getElementById('gsearch-res');
+  const x = document.querySelector('.gsearch-x');
+  const q = S.gq || '';
+  if (x) x.hidden = !q;
+  if (!res) return;
+  res.hidden = !(q.trim() && S.gopen);
+  res.innerHTML = q.trim() ? gsResultsHtml(q) : '';
 }
 
 // ======================================================================
@@ -1747,9 +1793,6 @@ function jobsView() {
   ${msgBannerHtml()}
   ${todoHtml()}
 
-  <div class="toolbar home-search">
-    <input type="search" placeholder="Search any job, customer, address or phone" value="${esc(S.search)}" data-input="search">
-  </div>
   <div id="job-list">${searching ? jobListHtml() : homeGroupsHtml()}</div>
 
   ${stripHtml()}`;
@@ -4711,6 +4754,7 @@ const ACT = {
   },
   undoDelete(d, el) { el.disabled = true; undoDelete().catch(e => toast(friendly(e), true)); },
 
+  gsClear() { S.gq = ''; S.gopen = false; gsRefresh(); document.getElementById('gsearch')?.focus(); },
   async deleteJob(d, el) {
     const j = jobById(d.id);
     if (!await ask(`Delete "${jobName(j)}" and all its costs, payments and photos?\n\nYou'll have 10 seconds to undo. Tip: mark it Finished or Declined instead to keep it.`, 'Delete job', true)) return;
@@ -4986,6 +5030,7 @@ document.addEventListener('input', e => {
   if (form && form.dataset.form !== 'login' && !e.target.matches('[type=search]')) form.dataset.dirty = '1';
   const k = e.target.dataset?.input;
   if (!k) return;
+  if (k === 'gq') { S.gq = e.target.value; S.gopen = true; gsRefresh(); }
   if (k === 'search') { S.search = e.target.value; const el = document.getElementById('job-list'); if (el) el.innerHTML = route().view === 'jobs' && !String(S.search).trim() ? homeGroupsHtml() : jobListHtml(); }
   if (k === 'chatDraft') { S.chatDraft = e.target.value; growChat(e.target); }
   if (k === 'chatJobQ') { S.chatJobQ = e.target.value; const el = document.getElementById('chat-suggest'); if (el) el.innerHTML = jobSuggestHtml(S.chatJobQ, 'chatPickJob', 5); }
@@ -5105,3 +5150,22 @@ async function start() {
   render();
 }
 start();
+
+// Top search bar: open results on focus, close on a tap elsewhere, clear once a result is picked
+document.addEventListener('focusin', e => {
+  if (e.target.id === 'gsearch' && String(S.gq || '').trim()) { S.gopen = true; gsRefresh(); }
+});
+document.addEventListener('click', e => {
+  if (e.target.closest('.gs-item, #gsearch-res .ct-row, #gsearch-res a')) {
+    S.gq = ''; S.gopen = false;
+    document.getElementById('gsearch')?.blur();
+    setTimeout(gsRefresh, 0);
+    return;
+  }
+  if (S.gopen && !e.target.closest('#gsearch-box')) { S.gopen = false; gsRefresh(); }
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'gsearch') return;
+  if (e.key === 'Escape') { S.gq = ''; S.gopen = false; e.target.value = ''; gsRefresh(); e.target.blur(); }
+  if (e.key === 'Enter') { e.preventDefault(); const first = document.querySelector('#gsearch-res a'); if (first) first.click(); }
+});
