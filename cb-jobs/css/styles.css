@@ -1404,3 +1404,54 @@ body.doc-mode .gsearch { display: none; }
 
 /* "On the website" card on finished jobs */
 .web-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ======================================================================
+   Brand refresh (Dec 2026): matches cunninghamandbaker.co.uk.
+   Navy #081927, gold #eeb96d, Geist headings, rounder buttons.
+   The reading-comfort rules above still apply: tinted backgrounds,
+   Atkinson Hyperlegible body text, no capitals headings, no underlines.
+   ====================================================================== */
+@font-face { font-family: Geist; font-weight: 100 900; font-display: swap; src: url(../fonts/geist-variable.woff2) format('woff2'); }
+:root { --navy: #081927; --navy-2: #0e2436; --navy-line: #293e4d; --gold: #eeb96d; --gold-deep: #865415; --green: var(--navy); --orange: #eeb96d; }
+
+/* Headings: Geist, bold and tight like the website (body text stays Atkinson for easy reading) */
+h1, h2, h3, .wordmark, .home-hello h2, .stat-big, .hero-title, .money-big { font-family: Geist, Poppins, Arial, sans-serif; letter-spacing: -.02em; }
+h2 { font-weight: 760; }
+h3 { font-weight: 700; }
+
+/* Header and search bar: website navy with a thin line, not a thick gold rule */
+.top { background: var(--navy); }
+.top .wordmark { font-size: 1.45rem; font-weight: 840; letter-spacing: -.06em; color: #fafaf3; }
+.top .wordmark i { color: var(--gold); }
+.top h1 { font-family: Geist, Poppins, Arial, sans-serif; font-weight: 700; letter-spacing: -.02em; }
+.top-stick .top { border-bottom: 0; }
+.gsearch { background: var(--navy); border-bottom: 1px solid var(--navy-line); }
+.gsearch-in input { border-radius: 10px; border: 1px solid #49605a; }
+.gsearch-in input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+.theme-switch { background: rgba(250, 250, 243, .16); }
+
+/* Buttons: navy on light backgrounds (like the website's cream sections), rounder, bolder */
+.btn { border-radius: 10px; font-weight: 650; }
+.btn.primary { background: var(--navy); border-color: var(--navy); color: #fafaf3; }
+.btn.primary:active { background: #21425d; }
+.chip { border-radius: 999px; }
+.chip.on { background: var(--navy); border-color: var(--navy); color: #fafaf3; }
+
+/* The big "New job" button and the + button: website gold */
+.home-actions a:first-child { background: var(--gold); border-color: var(--gold); color: var(--navy); }
+.home-actions a:first-child svg { stroke: var(--navy); }
+.fab { background: var(--gold); color: var(--navy); box-shadow: 0 8px 20px rgba(8, 25, 39, .3); }
+.fab svg { stroke: var(--navy); }
+
+/* Bottom tabs: active tab in navy (light) or gold (dark), with the gold icon */
+.tabs a.on svg { stroke: var(--gold-deep); }
+.tabs a.on { color: var(--navy); }
+
+/* Dark mode: the website's navy palette */
+html[data-theme="dark"] { --bg: #081927; --card: #0e2436; --line: #293e4d; --soft: #142e42; --ink: #ebe7dd; --muted: #a9b6bf; --acc: #eeb96d; }
+html[data-theme="dark"] .tabs { background: #0b1f30; border-top: 1px solid #293e4d; }
+html[data-theme="dark"] .tabs a.on, html[data-theme="dark"] .tabs a.on svg { color: var(--gold); stroke: var(--gold); }
+html[data-theme="dark"] .btn.primary, html[data-theme="dark"] .chip.on { background: var(--gold); border-color: var(--gold); color: var(--navy); }
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea { background-color: #081927; border-color: #49605a; }
+html[data-theme="dark"] .gsearch-in input { background: #081927; color: #ebe7dd; }
+html[data-theme="dark"] .home-actions a:first-child { color: var(--navy); }

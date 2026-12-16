@@ -3,7 +3,7 @@
 // always comes live from Supabase (the app keeps its own last-loaded copy).
 //
 // When you update the app, bump VERSION (and the ?v= numbers in index.html).
-const VERSION = '20261216b';
+const VERSION = '20261216c';
 const CACHE = `cbjobs-${VERSION}`;
 
 const SHELL = [
@@ -22,6 +22,7 @@ const SHELL = [
   'img/house-deep.png',
   'img/cb-banner.jpg',
   `css/inv-fonts.css?v=${VERSION}`,
+  'fonts/geist-variable.woff2',
   'fonts/atkinson-hyperlegible-latin-400-normal.woff2',
   'fonts/atkinson-hyperlegible-latin-700-normal.woff2',
   'fonts/poppins-latin-400-normal.woff2',
