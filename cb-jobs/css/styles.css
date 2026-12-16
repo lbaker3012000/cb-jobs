@@ -1401,3 +1401,6 @@ html[data-theme="dark"] .gsearch-in input { background: #1f2a36; color: #f3efe6;
 html[data-theme="dark"] .gsearch-x { background: rgba(255,255,255,.12); color: #f3efe6; }
 @media print { .gsearch { display: none !important; } }
 body.doc-mode .gsearch { display: none; }
+
+/* "On the website" card on finished jobs */
+.web-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

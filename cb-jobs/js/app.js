@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261216a';
-const VERSION_TAG = '20261216a';
+import { db, DEMO } from './db.js?v=20261216b';
+const VERSION_TAG = '20261216b';
 
-const APP_VERSION = '16 Dec 2026';
+const APP_VERSION = '16 Dec 2026 (2)';
 
 // ======================================================================
 // State & helpers
@@ -2125,6 +2125,41 @@ function earlyStartHtml(j) {
       <div class="ac-main"><b>Starting within 14 days of them agreeing?</b><div class="muted small">Get them to ask for it in a text or email, then tick here.</div></div>
       <button class="btn small" data-act="earlyStart" data-id="${j.id}">They asked</button></div></section>`;
 }
+// "On the website": finished jobs appear on cunninghamandbaker.co.uk (type of job, postcode district and month only).
+// The website pulls them every morning. Mirrors the rules in the website_jobs() database function.
+const WEB_TOWN = { TN39: 'Bexhill', TN40: 'Bexhill', TN34: 'Hastings', TN35: 'Hastings', TN37: 'St Leonards', TN38: 'St Leonards',
+  BN20: 'Eastbourne', BN21: 'Eastbourne', BN22: 'Eastbourne', BN23: 'Eastbourne', TN31: 'Rye', TN33: 'Battle', BN27: 'Hailsham' };
+function webHeldBack(j) {
+  if (String(j.web_text || '').trim()) return false;
+  const title = String(j.title || '').toLowerCase();
+  return String(j.customer_name || '').toLowerCase().split(/\s+/).map(w => w.replace(/[^a-z]/g, '')).some(w => w.length >= 3 && title.includes(w));
+}
+function webCardHtml(j) {
+  if (j.status !== 'finished') return '';
+  const district = String(j.postcode || '').trim().split(/\s+/)[0].toUpperCase();
+  const text = String(j.web_text || '').trim() || j.title || '';
+  const where = district ? `${district}${WEB_TOWN[district] ? ` ${WEB_TOWN[district]}` : ''}` : '';
+  const row = (ico, cls, head, sub, btns) => `<section class="card inv-status ${cls}"><div class="inv-row"><span class="inv-ico">${ico}</span>
+      <div class="ac-main"><b>${head}</b><div class="muted small">${sub}</div></div><div class="web-btns">${btns}</div></div></section>`;
+  const reword = `<button class="btn small" data-act="webEdit" data-id="${j.id}">Reword</button>`;
+  if (j.web_hide) return row('🌐', 'not-sent', 'Hidden from the website', 'This job won\'t appear on cunninghamandbaker.co.uk.', `<button class="btn small" data-act="webHide" data-id="${j.id}" data-undo="1">Show it</button>`);
+  if (!district) return row('🌐', 'not-sent', 'Not on the website yet', 'Add a postcode to the job and it\'ll appear on the website.', '');
+  if (webHeldBack(j)) return row('🌐', 'not-sent', 'Held back from the website', 'The job title has the customer\'s name in it. Reword it to show it.', reword);
+  return row('🌐', 'is-sent', `On the website: “${esc(text)}”`, `${esc(where)} · ${esc(j.finished_date ? new Date(j.finished_date).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '')} · added each morning, no names or addresses`,
+    `${reword}<button class="btn small" data-act="webHide" data-id="${j.id}">Hide</button>`);
+}
+function webTextSheet(id) {
+  const j = jobById(id); if (!j) return;
+  openSheet(`<form data-form="webText" class="form">
+    ${sheetHead('Wording on the website')}
+    <input type="hidden" name="id" value="${j.id}">
+    <p class="muted small">Describe the work, not the customer. No names, house numbers or street names. The town and month are added for you.</p>
+    <label>What we did<textarea name="web_text" rows="3" maxlength="200" placeholder="${esc(j.title || 'e.g. New kitchen tap supplied and fitted')}">${esc(j.web_text || '')}</textarea></label>
+    <p class="muted small">Leave it blank to use the job title: “${esc(j.title || '')}”.</p>
+    <button class="btn primary wide big">Save</button>
+  </form>`);
+  setTimeout(() => sheet.querySelector('textarea')?.focus(), 60);
+}
 function invoiceCardHtml(j, c) {
   if (j.status !== 'finished' && j.status !== 'active') return '';
   const docs = qDocs().filter(d => d.job_id === j.id && d.doc_type === 'invoice').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -2168,6 +2203,7 @@ function overviewTab(j, c) {
   </section>
   ${invoiceCardHtml(j, c)}
   ${earlyStartHtml(j)}
+  ${webCardHtml(j)}
 
   ${photosTab(j)}
   ${costsTab(j, c)}
@@ -4099,6 +4135,14 @@ const FORMS = {
     } catch (e) { toast(friendly(e), true); btn.disabled = false; btn.classList.remove('busy'); }
   },
 
+  async webText(fd, form) {
+    await busy(form.querySelector('button.primary'), async () => {
+      const j = jobById(fd.get('id'));
+      const v = String(fd.get('web_text') || '').trim();
+      await saveRow('jobs', j.id, { web_text: v || null });
+      closeSheet(); render(); toast('Saved. The website updates each morning');
+    });
+  },
   async price(fd, form) {
     await busy(form.querySelector('button.primary'), async () => {
       const v = fd.get('price');
@@ -4595,6 +4639,13 @@ const ACT = {
     }
     if (c) go(`#/contacts/${encodeURIComponent(c.key)}`);
     else toast('No profile for this name yet');
+  },
+  webEdit(d) { webTextSheet(d.id); },
+  async webHide(d) {
+    const j = jobById(d.id); if (!j) return;
+    await saveRow('jobs', j.id, { web_hide: !d.undo });
+    toast(d.undo ? 'It\'ll show on the website from tomorrow morning' : 'Hidden from the website');
+    render();
   },
   async earlyStart(d) {
     const j = jobById(d.id); if (!j) return;

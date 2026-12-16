@@ -474,3 +474,12 @@ grant execute on function public.purge_stale_enquiries(boolean) to service_role;
 --   url := 'https://<project>.supabase.co/functions/v1/cleanup',
 --   headers := jsonb_build_object('Content-Type','application/json','x-notify-secret',(select value from public.app_secrets where key='notify_secret')),
 --   body := '{}'::jsonb, timeout_milliseconds := 30000); $c$);
+
+-- ---------------------------------------------------------------------
+-- Website feed: finished jobs appear on cunninghamandbaker.co.uk (type of job, postcode district, month only).
+-- The website's GitHub Action calls website_jobs() each morning. web_text rewords a job; web_hide keeps it off.
+-- Titles containing any part of the customer's name are held back unless reworded.
+-- ---------------------------------------------------------------------
+alter table public.jobs add column if not exists web_text text;
+alter table public.jobs add column if not exists web_hide boolean not null default false;
+-- (function body: see migration website_jobs_feed)
