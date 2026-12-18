@@ -1,5 +1,5 @@
 // Data layer: Supabase when configured, otherwise a local demo store.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261216c';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261218a';
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const TABLES = ['jobs', 'costs', 'payments', 'photos'];
@@ -196,6 +196,17 @@ const remote = {
     const { data, error } = await c.functions.invoke('notify', { body: { message_id: saved.id } });
     return { saved, delivered: error ? 0 : data?.delivered || 0, phones: error ? 0 : data?.phones || 0, error: error?.message };
   },
+  // Email the customer their appointment (preview: true returns the email without sending)
+  async sendAppointment(event_id, preview = false) {
+    const c = await client();
+    const { data, error } = await c.functions.invoke('appointment', { body: { event_id, preview } });
+    if (error) {
+      let msg = error.message, code = '';
+      try { const b = await error.context.json(); msg = b.message || b.error || msg; code = b.error || ''; } catch { /* keep message */ }
+      const e = new Error(msg); e.code = code; throw e;
+    }
+    return data;
+  },
   async pushTest(endpoint) {
     const c = await client();
     const { data, error } = await c.functions.invoke('notify', { body: { test: true, endpoint } });
@@ -254,6 +265,7 @@ const local = {
     out.members = [];
     return out;
   },
+  async sendAppointment() { throw new Error('Customer emails are not available in demo mode'); },
   async sendMessage(row) {
     const saved = await this.insert('messages', { from_email: 'demo@local', read_at: null, ...row });
     return { saved, delivered: 0, phones: 0, demo: true };

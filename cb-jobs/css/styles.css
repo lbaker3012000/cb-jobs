@@ -1455,3 +1455,10 @@ html[data-theme="dark"] .btn.primary, html[data-theme="dark"] .chip.on { backgro
 html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea { background-color: #081927; border-color: #49605a; }
 html[data-theme="dark"] .gsearch-in input { background: #081927; color: #ebe7dd; }
 html[data-theme="dark"] .home-actions a:first-child { color: var(--navy); }
+
+/* Appointment emails */
+button.kv.appt-line { width: 100%; background: none; border: 0; border-bottom: 1px dashed var(--line); font: inherit; text-align: left; cursor: pointer; }
+.appt-line b { text-align: right; }
+.appt-line em { display: block; font-style: normal; font-size: .82em; font-weight: 600; }
+.appt-ok { color: var(--ok, #1f7a3d); }
+.appt-warn { color: var(--bad, #a3261b); }

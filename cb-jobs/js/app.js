@@ -1,7 +1,7 @@
-import { db, DEMO } from './db.js?v=20261216c';
-const VERSION_TAG = '20261216c';
+import { db, DEMO } from './db.js?v=20261218a';
+const VERSION_TAG = '20261218a';
 
-const APP_VERSION = '16 Dec 2026 (3)';
+const APP_VERSION = '18 Dec 2026';
 
 // ======================================================================
 // State & helpers
@@ -2215,7 +2215,8 @@ function overviewTab(j, c) {
     ${j.address ? `<div class="kv"><span>Address</span><b class="addr">${nl2br([j.address, j.postcode].filter(Boolean).join(', '))}</b></div>` : ''}
     ${j.customer_phone ? `<div class="kv"><span>Phone</span><b>${esc(j.customer_phone)}</b></div>` : ''}
     ${j.customer_email ? `<div class="kv"><span>Email</span><b>${esc(j.customer_email)}</b></div>` : ''}
-    ${j.status === 'quoted' && visitOf(j) ? `<div class="kv"><span>Quote visit</span><b>${fmtDate(visitOf(j).event_date)}${visitOf(j).start_time ? ` · ${fmtTime(visitOf(j).start_time)}` : ''}</b></div>` : ''}
+    ${apptLineHtml(j)}
+    ${j.status === 'quoted' && visitOf(j) && !apptOf(j)?.emailed_at ? `<div class="kv"><span>Quote visit</span><b>${fmtDate(visitOf(j).event_date)}${visitOf(j).start_time ? ` · ${fmtTime(visitOf(j).start_time)}` : ''}</b></div>` : ''}
     <div class="kv"><span>Came from</span><b>${j.source ? esc(SOURCES[j.source] || j.source) : `<a href="#/edit/${j.id}" class="muted">not set — add</a>`}</b></div>
     ${jobWhoLabel(j) ? `<div class="kv"><span>Who did it</span><b>${esc(jobWhoLabel(j))} · 100% to them</b></div>` : ''}
     <div class="kv"><span>Quote #${j.ref ?? ''}</span><b>${j.quote_date ? `sent ${fmtDate(j.quote_date)}` : j.status === 'quoted' ? '<span class="muted">not sent yet</span>' : '—'}</b></div>
@@ -2230,6 +2231,7 @@ function overviewTab(j, c) {
   ${jobDocsHtml(j)}
   <div class="action-grid">
     ${isPre(j) || j.status === 'declined' ? `<a class="btn" href="#/quotes/job-invoice/${j.id}">${ICON.doc} Invoice</a>` : `<a class="btn" href="#/quotes/job-quote/${j.id}">${ICON.doc} Quote</a>`}
+    ${S.data.eventsMissing ? '' : `<button class="btn" data-act="apptSheet" data-job="${j.id}">✉️ Email appointment</button>`}
     ${S.data.eventsMissing ? '' : `<button class="btn" data-act="evSheet" data-job="${j.id}">+ Calendar</button>`}
     <button class="btn" data-act="duplicate" data-id="${j.id}">Duplicate</button>
     ${S.data.mileageMissing ? '' : `<button class="btn" data-act="tripSheet" data-job="${j.id}">${ICON.car} Log a trip</button>`}
@@ -2792,6 +2794,44 @@ function dateSheet(iso) {
     ${opt('dayNew', ICON.doc, 'A quote visit', 'Going to look and price it up', ' data-kind="quote"')}
     ${S.data.eventsMissing ? '' : `<button type="button" class="card choose" data-act="evSheet" data-date="${iso}"><span class="choose-icon">${ICON.cal || ICON.plus}</span><span><strong>Something else</strong><em>A reminder, appointment or day off</em></span></button>`}
     <button type="button" class="btn block" data-act="dayLook" data-d="${iso}">${n ? 'Just show me what\'s on' : 'Nothing to add — close'}</button>`);
+}
+
+// ---- Appointment emails to customers (sent from info@ by the 'appointment' function)
+const apptSig = e => `${e.event_date}|${fmtTime(e.start_time)}|${fmtTime(e.end_time)}`;
+// The job's upcoming appointment: the next visit that's been emailed, else the next visit
+function apptOf(j) {
+  const evs = (S.data.events || []).filter(e => e.job_id === j.id && e.kind === 'visit' && !e.done && e.event_date >= today())
+    .sort((a, b) => `${a.event_date}${fmtTime(a.start_time)}`.localeCompare(`${b.event_date}${fmtTime(b.start_time)}`));
+  return evs.find(e => e.emailed_at) || evs[0] || null;
+}
+const apptWhen = e => `${fmtDate(e.event_date, { weekday: 'short', day: 'numeric', month: 'short' })}${e.start_time ? ` · ${fmtTime(e.start_time)}${e.end_time ? `–${fmtTime(e.end_time)}` : ''}` : ''}`;
+function apptLineHtml(j) {
+  const e = apptOf(j);
+  if (!e) return '';
+  const sent = e.emailed_at ? (e.emailed_for === apptSig(e) ? `<em class="appt-ok">✉ Emailed ${fmtDate(e.emailed_at.slice(0, 10), { day: 'numeric', month: 'short' })}</em>` : '<em class="appt-warn">Time changed, customer not told</em>') : '';
+  return `<button type="button" class="kv link appt-line" data-act="apptSheet" data-job="${j.id}"><span>Appointment</span><b>${apptWhen(e)}${sent}</b></button>`;
+}
+function apptSheet(jobId) {
+  const j = S.data.jobs.find(x => x.id === jobId);
+  if (!j) return;
+  const e = apptOf(j);
+  const changing = !!(e && e.emailed_at);
+  const date = e?.event_date || (j.start_date && j.start_date >= today() ? j.start_date : today());
+  openSheet(`<form data-form="appt" class="form">
+    ${sheetHead(changing ? 'Change appointment' : 'Email appointment')}
+    <input type="hidden" name="job_id" value="${j.id}"><input type="hidden" name="id" value="${e?.id || ''}">
+    <p class="muted small">${esc(jobName(j))}${j.title ? ` · ${esc(j.title)}` : ''}</p>
+    ${changing ? `<div class="note">Last emailed: <b>${apptWhen({ ...e, ...(() => { const [d, s2, e2] = String(e.emailed_for || '').split('|'); return { event_date: d || e.event_date, start_time: s2 || null, end_time: e2 || null }; })() })}</b>. Change the date or time below and they'll get an email saying it has moved.</div>` : ''}
+    <div class="two">
+      <label>Date<input name="event_date" type="date" required value="${esc(date)}"></label>
+      <label>Arrive at<input name="start_time" type="time" required value="${esc(fmtTime(e?.start_time) || '08:00')}"></label>
+      <label>Or between, up to <span class="muted small">(optional)</span><input name="end_time" type="time" value="${esc(fmtTime(e?.end_time))}"></label>
+      <label>Who's going<select name="who">${opts({ both: 'Both of us', a: nameOf('a'), b: nameOf('b') }, e?.who || 'both')}</select></label>
+    </div>
+    <label>Customer's email<input name="email" type="email" required value="${esc(j.customer_email || '')}" placeholder="name@example.com" autocomplete="off"></label>
+    <p class="muted small">They'll get an email from info@cunninghamandbaker.co.uk with the date, time, job and address, signed from you. It goes in the calendar too.</p>
+    <button class="btn primary wide big">${changing ? 'Send new time' : 'Send to customer'}</button>
+  </form>`);
 }
 
 // Add / edit a calendar entry
@@ -3791,6 +3831,20 @@ function setMe(p) { if (p !== 'a' && p !== 'b') return; S.me = p; try { localSto
 function getPayer() { try { const v = localStorage.getItem('cb-payer'); return v === 'a' || v === 'b' ? v : S.me; } catch { return S.me; } }
 function setPayer(p) { if (p !== 'a' && p !== 'b') return; S.payer = p; try { localStorage.setItem('cb-payer', p); } catch { /* ignore */ } }
 
+// Send (or re-send) the appointment email, keeping the calendar entry in step
+async function emailAppt(ev, fromSheet) {
+  try {
+    const r = await db.sendAppointment(ev.id);
+    if (r?.event) S.data.events = S.data.events.map(x => (x.id === ev.id ? r.event : x));
+    if (fromSheet) closeSheet();
+    render(); toast(`${r?.kind === 'change' ? 'New time' : 'Appointment'} emailed to ${r?.to || 'the customer'}`);
+  } catch (e) {
+    if (fromSheet) closeSheet();
+    render();
+    toast(e.code === 'not_set_up' ? 'Saved in the calendar. Emails aren\'t switched on yet, so nothing was sent.' : `Saved in the calendar, but the email didn't send: ${e.message}`, true);
+  }
+}
+
 const FORMS = {
   async talk(fd, form) {
     const text = String(fd.get('text') || '').trim();
@@ -4046,6 +4100,25 @@ const FORMS = {
     });
   },
 
+  async appt(fd, form) {
+    const j = S.data.jobs.find(x => x.id === fd.get('job_id'));
+    if (!j) return;
+    const email = String(fd.get('email') || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Check the email address', true); return; }
+    let end = nz(fd.get('end_time'));
+    if (end && end <= fd.get('start_time')) end = null;
+    await busy(form.querySelector('button.primary'), async () => {
+      if (email !== (j.customer_email || '')) await saveRow('jobs', j.id, { customer_email: email });
+      const id = fd.get('id') || null;
+      const old = id ? S.data.events.find(e => e.id === id) : null;
+      const ev = await saveRow('events', id, {
+        title: old?.title || `Appointment · ${jobName(j)}`, kind: 'visit', job_id: j.id,
+        event_date: fd.get('event_date'), start_time: fd.get('start_time'), end_time: end, who: fd.get('who'),
+      });
+      await emailAppt(ev, true);
+    });
+  },
+
   async event(fd, form) {
     await busy(form.querySelector('button.primary'), async () => {
       const start = fd.get('event_date');
@@ -4064,8 +4137,12 @@ const FORMS = {
         notes: nz(fd.get('notes')?.trim()),
       };
       if (id) row.done = fd.get('done') === 'on';
-      await saveRow('events', id, row);
+      const saved = await saveRow('events', id, row);
       closeSheet(); render(); toast('Saved to calendar');
+      // An appointment the customer was emailed has moved: offer to tell them
+      const j = saved.job_id && S.data.jobs.find(x => x.id === saved.job_id);
+      if (j && saved.emailed_at && !saved.done && saved.start_time && saved.emailed_for !== apptSig(saved) && j.customer_email
+        && await ask(`Email ${jobName(j)} the new time (${apptWhen(saved)})?`, 'Send email')) await emailAppt(saved, false);
     });
   },
 
@@ -4674,6 +4751,7 @@ const ACT = {
   statPeriod(d) { S.statPeriod = d.k; render(); },
   stripDay(d) { S.stripDay = S.stripDay === d.d ? null : d.d; render(); },
   evSheet(d) { evSheet(d.id, d.date, d.job); },
+  apptSheet(d) { apptSheet(d.job); },
   evKind(d, el) {
     const f = el.closest('form');
     f.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el));
